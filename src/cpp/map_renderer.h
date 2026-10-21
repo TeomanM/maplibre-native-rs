@@ -37,6 +37,7 @@
 #include "rust_log_observer.h"
 #include "map_observer.h"
 #include "resource_options.h"
+#include "custom_layer.h"
 #include "sources/sources.h"
 
 #if (!defined(__APPLE__) || defined(MLN_DARWIN_USE_LIBUV)) && __has_include(<uv.h>)
@@ -250,6 +251,17 @@ public:
         map->getStyle().addLayer(
             std::move(layer),
             before_id.empty() ? std::nullopt : std::optional<std::string>{std::string(before_id)});
+    }
+
+    // `render_fn`/`drop_fn`/`user` are a CustomLayerRenderFn, a CustomLayerDropFn and their
+    // context, passed as integers through cxx. The layer owns `user` and drops it with `drop_fn`.
+    void style_add_custom_layer(
+        rust::Str id, rust::Str before_id, std::size_t render_fn, std::size_t drop_fn, std::size_t user) {
+        auto host = std::make_unique<mln::bridge::CallbackLayerHost>(
+            reinterpret_cast<mln::bridge::CustomLayerRenderFn>(render_fn),
+            reinterpret_cast<mln::bridge::CustomLayerDropFn>(drop_fn),
+            reinterpret_cast<void*>(user));
+        style_add_layer(std::make_unique<mln::style::CustomLayer>(std::string(id), std::move(host)), before_id);
     }
 
     std::unique_ptr<mln::style::Layer> style_remove_layer(rust::Str id) {

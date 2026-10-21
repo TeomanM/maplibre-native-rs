@@ -400,7 +400,13 @@ fn build_bridge(
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let bridge_include_dirs: Vec<PathBuf> =
         BRIDGE_INCLUDE_DIRS.iter().map(|p| root.join(p)).collect();
-    let mut build = cxx_build::bridge(BRIDGE_RS);
+    // The HTTP bridge (`ureq_http`) is a second cxx module whose C++ half must be built too.
+    let mut bridges = vec![BRIDGE_RS];
+    if env::var_os("CARGO_FEATURE_UREQ_HTTP").is_some() {
+        bridges.push("src/http_bridge.rs");
+        println!("cargo:rerun-if-changed=src/http_bridge.rs");
+    }
+    let mut build = cxx_build::bridges(bridges);
     build
         .includes(&bridge_include_dirs)
         .includes(include_dirs)
@@ -935,7 +941,8 @@ fn build_mln() {
         println!("cargo:rustc-link-lib=jpeg"); // sudo dnf install libjpeg-turbo-devel
         println!("cargo:rustc-link-lib=webp"); // sudo dnf install libwebp-devel
     }
-    if !is_apple {
+    // Android's run loop is ALooper-based, so no libuv there.
+    if !is_apple && !is_android {
         println!("cargo:rustc-link-lib=uv"); // sudo dnf install libuv-devel
     }
     println!("cargo:rustc-link-lib=z");

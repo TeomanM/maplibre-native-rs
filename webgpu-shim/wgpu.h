@@ -24,6 +24,14 @@ struct WGPUSubmissionIndex {
     uint64_t index;
 };
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 WGPUBool wgpuDevicePoll(WGPUDevice device, WGPUBool wait, WGPU_NULLABLE struct WGPUSubmissionIndex const *submissionIndex);
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
 
 #endif // WGPU_H_

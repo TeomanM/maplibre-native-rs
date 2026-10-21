@@ -1,5 +1,6 @@
 mod builder;
 pub mod callbacks;
+mod custom_layer;
 mod camera;
 pub mod file_source;
 mod image_renderer;
@@ -10,6 +11,8 @@ pub mod tile_server_options;
 
 pub use builder::ImageRendererBuilder;
 pub use camera::CameraUpdate;
+pub use custom_layer::CustomLayerRenderParameters;
+pub(crate) use custom_layer::{drop_trampoline, render_trampoline, RenderCallback};
 pub use file_source::{
     register_file_source, CancelHook, FileSource, FileSourceType, ForwardCompletion,
     LoadingMethods, Priority, RequestHandle, ResourceKind, ResourceRequest, Responder,

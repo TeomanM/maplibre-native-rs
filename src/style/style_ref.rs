@@ -101,6 +101,34 @@ impl<'a, S> StyleRef<'a, S> {
         Ok(layer_id)
     }
 
+    /// Adds a custom layer that draws nothing and calls `render` with the frame's render
+    /// parameters (camera, projection matrices) each time the map renders it — for hosts that
+    /// draw their own content and need the map's camera in step with the map. Pass
+    /// `before_layer` to place it under an existing layer, else it's appended.
+    ///
+    /// `render` runs on the thread that renders the map.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if MapLibre Native rejects the layer.
+    pub fn add_custom_layer(
+        &mut self,
+        id: impl AsRef<str>,
+        before_layer: Option<&str>,
+        render: impl FnMut(&crate::CustomLayerRenderParameters) + 'static,
+    ) -> Result<LayerId, StyleError> {
+        let callback: crate::renderer::RenderCallback = Box::new(render);
+        let user = Box::into_raw(Box::new(callback)) as usize;
+        self.image_renderer.instance.pin_mut().style_add_custom_layer(
+            id.as_ref(),
+            before_layer.unwrap_or_default(),
+            crate::renderer::render_trampoline as usize,
+            crate::renderer::drop_trampoline as usize,
+            user,
+        )?;
+        Ok(LayerId::new(id.as_ref().to_owned()))
+    }
+
     fn add_layer_inner(
         &mut self,
         layer: cxx::UniquePtr<ffi::CxxLayer>,

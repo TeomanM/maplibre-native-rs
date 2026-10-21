@@ -1252,6 +1252,16 @@ pub mod ffi {
             layer: UniquePtr<CxxLayer>,
             before_id: &str,
         ) -> Result<()>;
+        /// Adds a custom layer that calls `render_fn(user, params)` each frame and drops `user`
+        /// with `drop_fn` (see `StyleRef::add_custom_layer`).
+        fn style_add_custom_layer(
+            self: Pin<&mut MapRenderer>,
+            id: &str,
+            before_id: &str,
+            render_fn: usize,
+            drop_fn: usize,
+            user: usize,
+        ) -> Result<()>;
         /// Removes a layer from the style by ID and returns it.
         fn style_remove_layer(self: Pin<&mut MapRenderer>, id: &str) -> UniquePtr<CxxLayer>;
 
