@@ -2345,6 +2345,7 @@ pub unsafe extern "C" fn wgpuTextureCreateView(
         mip_level_count: None,
         base_array_layer: 0,
         array_layer_count: None,
+        swizzle: wgpu::TextureComponentSwizzle::default(),
     };
     let wgpu_desc = match unsafe { descriptor.as_ref() } {
         Some(d) => conv::texture_view_descriptor(d),

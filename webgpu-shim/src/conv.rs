@@ -299,7 +299,7 @@ pub fn bind_group_layout_descriptor<'a>(
 
         entries.push(BindGroupLayoutEntry {
             binding: e.binding,
-            visibility: ShaderStages::from_bits_truncate(e.visibility as u32),
+            visibility: ShaderStages::from(wgpu::wgt::ShaderStagesWebGPU::from_bits_truncate(e.visibility as _)),
             ty,
             count,
         });
@@ -312,7 +312,7 @@ pub fn buffer_descriptor<'a>(d: &'a WGPUBufferDescriptor) -> BufferDescriptor<'a
     BufferDescriptor {
         label: unsafe { string_view(d.label) },
         size: d.size,
-        usage: BufferUsages::from_bits_truncate(d.usage as u32),
+        usage: BufferUsages::from(wgpu::wgt::BufferUsagesWebGPU::from_bits_truncate(d.usage as _)),
         mapped_at_creation: d.mappedAtCreation != 0,
     }
 }
@@ -331,6 +331,7 @@ pub fn texture_descriptor<'a>(d: &'a WGPUTextureDescriptor) -> TextureDescriptor
         format: map_texture_format(d.format),
         usage: TextureUsages::from_bits_truncate(d.usage as u32),
         view_formats: &[],
+        texture_binding_view_dimension: None,
     }
 }
 
@@ -424,6 +425,7 @@ pub fn texture_view_descriptor<'a>(d: &'a WGPUTextureViewDescriptor) -> TextureV
         } else {
             Some(d.arrayLayerCount)
         },
+        swizzle: wgpu::TextureComponentSwizzle::default(),
     }
 }
 
