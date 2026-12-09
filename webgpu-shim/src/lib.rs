@@ -405,7 +405,8 @@ pub unsafe extern "C" fn wgpuBufferGetMapState(buffer: WGPUBuffer) -> WGPUBuffer
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wgpuBufferGetSize(buffer: WGPUBuffer) -> u64 {
-    unsupported_webgpu_function("wgpuBufferGetSize");
+    let buffer_ref = unsafe { buffer.as_ref().expect("Invalid buffer") };
+    buffer_ref.0.size()
 }
 
 #[unsafe(no_mangle)]
@@ -421,7 +422,53 @@ pub unsafe extern "C" fn wgpuBufferMapAsync(
     size: usize,
     callbackInfo: WGPUBufferMapCallbackInfo,
 ) -> WGPUFuture {
-    unsupported_webgpu_function("wgpuBufferMapAsync");
+    let buffer_ref = unsafe { buffer.as_ref().expect("Invalid buffer") };
+    let map_mode = if mode & WGPUMapMode_Write != 0 { wgpu::MapMode::Write } else { wgpu::MapMode::Read };
+    let pending = PendingMapCallback {
+        callback: callbackInfo.callback,
+        userdata1: callbackInfo.userdata1,
+        userdata2: callbackInfo.userdata2,
+    };
+    let start = offset as u64;
+    let slice = if size == usize::MAX || size == WGPU_WHOLE_MAP_SIZE as usize {
+        buffer_ref.0.slice(start..)
+    } else {
+        buffer_ref.0.slice(start..start + size as u64)
+    };
+    // wgpu fires this from whichever thread polls the device (ours or the host's), so only queue
+    // it here: the C callback runs on the thread that next calls `wgpuQueueSubmit` or
+    // `wgpuInstanceProcessEvents`.
+    slice.map_async(map_mode, move |result| {
+        let status = if result.is_ok() { WGPUMapAsyncStatus_Success } else { WGPUMapAsyncStatus_Error };
+        ready_map_callbacks().lock().expect("map callback queue poisoned").push((pending, status));
+    });
+    WGPUFuture { id: 0 }
+}
+
+struct PendingMapCallback {
+    callback: WGPUBufferMapCallback,
+    userdata1: *mut ::std::os::raw::c_void,
+    userdata2: *mut ::std::os::raw::c_void,
+}
+
+// SAFETY: the userdata pointers are only handed back to the C callback, which the caller
+// (`AllowProcessEvents`) expects to run on the thread that processes events.
+unsafe impl Send for PendingMapCallback {}
+
+fn ready_map_callbacks() -> &'static Mutex<Vec<(PendingMapCallback, WGPUMapAsyncStatus)>> {
+    static READY: OnceLock<Mutex<Vec<(PendingMapCallback, WGPUMapAsyncStatus)>>> = OnceLock::new();
+    READY.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// Runs the map callbacks whose mapping has finished, on the calling thread.
+fn run_ready_map_callbacks() {
+    let ready = std::mem::take(&mut *ready_map_callbacks().lock().expect("map callback queue poisoned"));
+    for (pending, status) in ready {
+        if let Some(callback) = pending.callback {
+            let message = WGPUStringView { data: std::ptr::null(), length: 0 };
+            unsafe { callback(status, message, pending.userdata1, pending.userdata2) };
+        }
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -460,7 +507,8 @@ pub unsafe extern "C" fn wgpuBufferWriteMappedRange(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wgpuBufferAddRef(buffer: WGPUBuffer) {
-    unsupported_webgpu_function("wgpuBufferAddRef");
+    let _ = unsafe { buffer.as_ref().expect("Invalid buffer") };
+    unsafe { Arc::increment_strong_count(buffer) };
 }
 
 #[unsafe(no_mangle)]
@@ -633,7 +681,18 @@ pub unsafe extern "C" fn wgpuCommandEncoderCopyBufferToBuffer(
     destinationOffset: u64,
     size: u64,
 ) {
-    unsupported_webgpu_function("wgpuCommandEncoderCopyBufferToBuffer");
+    let encoder_ref = unsafe { commandEncoder.as_ref().expect("Invalid commandEncoder") };
+    let source_ref = unsafe { source.as_ref().expect("Invalid source buffer") };
+    let destination_ref = unsafe { destination.as_ref().expect("Invalid destination buffer") };
+    // webgpu.h: WGPU_WHOLE_SIZE (u64::MAX) copies to the end of the source.
+    let size = if size == u64::MAX { None } else { Some(size) };
+    encoder_ref
+        .0
+        .lock()
+        .expect("command encoder lock poisoned")
+        .as_mut()
+        .expect("command encoder already finished")
+        .copy_buffer_to_buffer(&source_ref.0, sourceOffset, &destination_ref.0, destinationOffset, size);
 }
 
 #[unsafe(no_mangle)]
@@ -1496,8 +1555,8 @@ pub unsafe extern "C" fn wgpuInstanceHasWGSLLanguageFeature(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wgpuInstanceProcessEvents(instance: WGPUInstance) {
-    unsupported_webgpu_function("wgpuInstanceProcessEvents");
+pub unsafe extern "C" fn wgpuInstanceProcessEvents(_instance: WGPUInstance) {
+    run_ready_map_callbacks();
 }
 
 #[unsafe(no_mangle)]
@@ -1616,6 +1675,9 @@ pub unsafe extern "C" fn wgpuQueueSubmit(
     commands: *const WGPUCommandBuffer,
 ) {
     let queue_ref = unsafe { queue.as_ref().expect("Invalid queue") };
+    // The host never hands MapLibre an instance, so it never processes events: deliver finished
+    // buffer maps here instead (MapLibre's staging pool recycles through them).
+    run_ready_map_callbacks();
     if commandCount > 0 && commands.is_null() {
         panic!("commands must not be null when commandCount > 0");
     }
@@ -2211,7 +2273,8 @@ pub unsafe extern "C" fn wgpuSamplerSetLabel(sampler: WGPUSampler, label: WGPUSt
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wgpuSamplerAddRef(sampler: WGPUSampler) {
-    unsupported_webgpu_function("wgpuSamplerAddRef");
+    let _ = unsafe { sampler.as_ref().expect("Invalid sampler") };
+    unsafe { Arc::increment_strong_count(sampler) };
 }
 
 #[unsafe(no_mangle)]
