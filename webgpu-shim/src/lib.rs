@@ -430,7 +430,7 @@ pub unsafe extern "C" fn wgpuBufferMapAsync(
         userdata2: callbackInfo.userdata2,
     };
     let start = offset as u64;
-    let slice = if size == usize::MAX || size == WGPU_WHOLE_MAP_SIZE as usize {
+    let slice = if size == usize::MAX {
         buffer_ref.0.slice(start..)
     } else {
         buffer_ref.0.slice(start..start + size as u64)
